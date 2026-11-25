@@ -1,0 +1,3 @@
+level,n_mainstream,n_other,mean_mainstream,mean_other,difference,ratio,t,df,p_value,ci_low,ci_high
+transaction,30639,26728,4.039786,3.706491,0.333295,1.089922,37.624389,54791.09393,< 2.2e-16,0.315932,0.350657
+customer,11215,9970,4.10958,3.672548,0.437032,1.119,37.939841,19168.86309,< 2.2e-16,0.414454,0.45961

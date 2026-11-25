@@ -1,0 +1,51 @@
+test_that("analyse_sales runs every step on the fixture", {
+  res <- analyse_sales(fixture_transactions(), fixture_customers())
+  expect_equal(res$raw_rows, 11L)
+  expect_equal(res$n_transactions, 7L)
+  expect_equal(res$n_customers, 5L)
+  expect_equal(res$period, "July 2018 to July 2018")
+  expect_equal(res$segments$LIFESTAGE[1], "YOUNG SINGLES/COUPLES")
+  expect_equal(nrow(res$price_tests), 2L)
+})
+
+test_that("analyse_sales notes when the top pack size has a single brand", {
+  res <- analyse_sales(fixture_transactions(), fixture_customers())
+  expect_equal(res$top_pack_brands, "Twisties")
+  expect_equal(res$pack_note, "The 270g pack size is sold only as Twisties.")
+})
+
+test_that("results_summary holds the headline numbers", {
+  s <- results_summary(analyse_sales(fixture_transactions(), fixture_customers()))
+  expect_equal(s$cleaning$salsa_rows_removed, 2L)
+  expect_equal(s$cleaning$salsa_flavoured_chip_rows_removed, 1L)
+  expect_equal(unlist(s$cleaning$bulk_cards_removed), 9L)
+  expect_equal(s$cleaning$sales, 47.1)
+  expect_equal(unlist(s$calendar$days_without_transactions), "2018-07-04")
+  expect_equal(s$segments$top[[1]]$segment, "Mainstream young singles/couples")
+  expect_equal(s$affinity$brands_leading[[1]]$brand, "Twisties")
+  expect_equal(s$segments$sales_per_customer_overall, 47.1 / 5)
+  expect_equal(unlist(s$affinity$pack_sizes_leading[[1]]$brands), "Twisties")
+  expect_equal(s$data$stores, 4L)
+  expect_equal(s$cleaning$baskets, 7L)
+  expect_equal(s$segments$top[[1]]$value_of_one_packet_per_customer, 5)
+  expect_equal(unlist(s$affinity$brands_leading_by_volume$brands), c("Twisties", "Kettle"))
+  expect_equal(s$affinity$brands_leading_by_volume$share_of_target_packets, 1)
+})
+
+test_that("write_outputs writes the tables and a JSON summary without paths", {
+  dir <- tempfile("outputs-")
+  on.exit(unlink(dir, recursive = TRUE))
+  files <- write_outputs(analyse_sales(fixture_transactions(), fixture_customers()), dir)
+  expect_true(all(file.exists(files)))
+  expect_length(files, 9)
+  json <- paste(readLines(file.path(dir, "results_summary.json")), collapse = "\n")
+  expect_false(grepl(dir, json, fixed = TRUE))
+  expect_equal(jsonlite::fromJSON(json)$cleaning$transactions, 7L)
+  seg <- fread(file.path(dir, "segment_summary.csv"))
+  expect_true(all(c("lifestage", "premium_customer", "sales", "share") %in% names(seg)))
+})
+
+test_that("format_p_value does not print a tiny p-value as zero", {
+  expect_equal(format_p_value(1e-300), "< 2.2e-16")
+  expect_equal(format_p_value(0.0123), "1.23e-02")
+})

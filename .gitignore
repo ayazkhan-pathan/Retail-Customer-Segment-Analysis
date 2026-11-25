@@ -1,10 +1,15 @@
-QVI_purchase_behaviour.csv
-QVI_transaction_data.csv
-QVI_transaction_data.xlsx
-.RData
-.Rhistory
-Forage.Rproj
-Part1.Rmd
-.Rproj.user/
-solution_part1.nb.html
+# The data belongs to Quantium and Forage: fetch it with scripts/download_data.R
+data/*
+!data/README.md
+QVI_*
 
+# R and RStudio
+.Rhistory
+.RData
+.Rproj.user/
+*.Rproj
+*.nb.html
+notebooks/*.html
+
+# macOS
+.DS_Store

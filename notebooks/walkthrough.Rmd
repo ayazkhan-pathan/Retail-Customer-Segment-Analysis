@@ -1,0 +1,445 @@
+---
+title: "Customer segment analysis: walkthrough"
+output:
+  github_document:
+    html_preview: false
+---
+
+```{r setup, include = FALSE}
+# Knit from the repository root so that data/, R/ and outputs/ resolve.
+knitr::opts_knit$set(root.dir = normalizePath(".."))
+knitr::opts_chunk$set(
+  comment = "#>", dev = "ragg_png", dpi = 200, fig.width = 8.8, fig.height = 5,
+  fig.align = "center", out.width = "100%"
+)
+```
+
+This notebook works through Task 1 of Forage's Quantium job simulation:
+checking and cleaning the chip transactions, then finding out which
+customers buy chips and what they buy. It follows the outline of the Task 1
+template that comes with the simulation; the word split, the salsa filter
+and the brand and pack-size affinity tables are adapted from its code.
+`scripts/run_analysis.R` runs the same analysis from the command line and
+writes the tables in `outputs/`; this is the step-by-step version.
+
+## Libraries
+
+First we will load the libraries. The helper functions for this repository
+live in `R/`, so we load those too.
+
+```{r libraries, message = FALSE, warning = FALSE}
+library(data.table)
+library(ggplot2)
+library(readxl)
+
+for (f in c("helpers.R", "cleaning.R", "analysis.R", "theme.R", "figures.R")) {
+  source(file.path("R", f))
+}
+```
+
+Now we will move on to loading the data. Forage provides the transactions as
+an Excel workbook and the customers as a CSV file;
+`scripts/download_data.R` puts both in `data/`.
+
+```{r load}
+filePath <- "data/"
+transactionData <- as.data.table(read_excel(paste0(filePath, "QVI_transaction_data.xlsx")))
+customerData <- fread(paste0(filePath, "QVI_purchase_behaviour.csv"))
+```
+
+## Data exploration
+
+```{r head-transactions}
+head(transactionData)
+```
+
+```{r head-customers}
+head(customerData)
+```
+
+```{r str-transactions}
+str(transactionData)
+```
+
+```{r str-customers}
+str(customerData)
+```
+
+We have `r format(nrow(transactionData), big.mark = ",")` transactions and
+`r format(nrow(customerData), big.mark = ",")` customers. We can see that the
+date is a number instead of a date. Excel counts days from 30 December 1899,
+so let's fix it.
+
+```{r dates}
+transactionData$DATE <- as.Date(transactionData$DATE, origin = "1899-12-30")
+str(transactionData$DATE)
+```
+
+Now, let's look at how many products we have.
+
+```{r products}
+unique(transactionData$PROD_NAME)
+```
+
+There seem to be a lot of products, so let's find out whether any of them are
+not chips. We split the names into words.
+
+```{r product-words}
+productWords <- data.table(unlist(strsplit(unique(transactionData[, PROD_NAME]), "\\s+")))
+setnames(productWords, "words")
+```
+
+Now that we have the words, we can remove the non-alphabetical characters and
+count how often each word appears.
+
+```{r word-count}
+productWords[, words := gsub("[^A-Za-z]", "", words)]
+productWords <- productWords[words != ""]
+
+# Count the frequency of each word
+wordCount <- productWords[, .N, by = words]
+setnames(wordCount, c("words", "frequency"))
+
+# Sort by frequency in descending order
+setorder(wordCount, -frequency)
+head(wordCount, 15)
+```
+
+We can see that there are salsa products in the data set. Before we remove
+them, let's look at exactly which products the filter catches.
+
+```{r salsa-products}
+transactionData[grepl("salsa", tolower(PROD_NAME)), .N, by = PROD_NAME][order(-N)]
+```
+
+Seven of these nine are dips or jars of salsa. Two, the Red Rock Deli
+Salsa & Mozzarella and the Smiths Tomato Salsa, are salsa-flavoured chips,
+so the filter removes a few real chip sales as well. We keep the filter as
+the template sets it and note this as a limitation.
+
+```{r remove-salsa}
+transactionData[, SALSA := grepl("salsa", tolower(PROD_NAME))]
+transactionData <- transactionData[SALSA == FALSE, ][, SALSA := NULL]
+nrow(transactionData)
+```
+
+Now, let's check the summary of the data.
+
+```{r summary}
+summary(transactionData)
+```
+
+There are no missing values in the data set, but we do seem to have an
+outlier. One product was bought in a quantity of 200 in a single transaction,
+so let's have a look at that.
+
+```{r outlier}
+transactionData[PROD_QTY == 200]
+```
+
+We can see that this happened twice and the same customer bought it both
+times. Let's see what else this customer bought.
+
+```{r outlier-customer}
+transactionData[LYLTY_CARD_NBR == 226000]
+```
+
+This customer has only these two transactions over the whole year, so it is
+most likely a commercial buyer rather than a household. We should exclude it
+from the rest of the analysis.
+
+```{r remove-outlier}
+# first filter out the customer
+transactionData <- transactionData[LYLTY_CARD_NBR != 226000]
+
+# let's summarise the data again
+summary(transactionData)
+```
+
+Now, let's check whether we have transactions for every day, to find out
+whether or not any data is missing.
+
+```{r count-dates}
+length(unique(transactionData[, DATE]))
+```
+
+We only have 364 dates. The data runs from 1 July 2018 to 30 June 2019, which
+is 365 days, so exactly one day is missing. Let's build the full calendar,
+join the daily counts to it and find the gap.
+
+```{r missing-day}
+allDates <- data.table(DATE = seq(as.Date("2018-07-01"), as.Date("2019-06-30"), by = "day"))
+transactionsByDay <- transactionData[, .N, by = DATE][allDates, on = "DATE"]
+transactionsByDay[is.na(N), N := 0L]
+transactionsByDay[N == 0]
+```
+
+The missing day is Christmas Day, 25 December 2018. Let's plot the
+transactions over the year.
+
+```{r transactions-per-day, fig.height = 3.5, fig.alt = "Line chart of transactions per day from July 2018 to June 2019, steady at around 680 a day, rising to 865 on 24 December and dropping to zero on 25 December, the only day without transactions."}
+fig_transactions_per_day(daily_transactions(transactionData))
+```
+
+The gap stands out against an otherwise steady year. Let's zoom in on
+December.
+
+```{r december, fig.height = 3.5, fig.alt = "Bar chart of daily transactions in December 2018: about 620 to 700 a day until mid-month, climbing to 865 on 24 December, none on 25 December, and back to about 650 to 700 afterwards."}
+december <- transactionsByDay[DATE >= as.Date("2018-12-01") & DATE <= as.Date("2018-12-31")]
+ggplot(december, aes(DATE, N)) +
+  geom_col(fill = PAL$context, width = 0.75) +
+  geom_point(data = december[N == 0], colour = PAL$accent, size = 3) +
+  annotate("text", x = as.Date("2018-12-25"), y = 90, label = "None on\n25 Dec",
+           size = pt(10), lineheight = 0.95, colour = PAL$ink, family = FONT_FAMILY) +
+  scale_x_date(date_breaks = "1 week", labels = function(x) day_month(x, year = FALSE, short = TRUE)) +
+  labs(x = NULL, y = NULL, title = "Transactions climb before Christmas and stop on Christmas Day") +
+  theme_report()
+```
+
+Transactions build up in the week before Christmas, peak on 24 December, and
+stop on Christmas Day itself, most likely because the shops were closed. So
+we treat it as a closed day rather than missing data.
+
+Now that the data has no outliers left, we can create other features such as
+pack size and brand. The pack size is the number before the "g" in the
+product name.
+
+```{r pack-size}
+transactionData[, PACK_SIZE := pack_size(PROD_NAME)]
+transactionData[, .N, by = PACK_SIZE][order(PACK_SIZE)]
+```
+
+Pack sizes run from 70g to 380g, a plausible range. Let's plot how many
+transactions we have for each pack size.
+
+```{r pack-size-plot, fig.height = 3.5, fig.alt = "Bar chart of transactions by pack size from 70g to 380g. 175g is by far the most common at 66,390, followed by 150g (40,203) and 134g (25,102); 70g, 125g and 180g are the rarest at about 1,500 each."}
+ggplot(transactionData[, .N, by = PACK_SIZE], aes(factor(PACK_SIZE), N, fill = PACK_SIZE == 175)) +
+  geom_col(width = 0.75) +
+  scale_fill_manual(values = c(`TRUE` = PAL$accent, `FALSE` = PAL$context), guide = "none") +
+  scale_y_continuous(labels = comma) +
+  labs(x = "Pack size (g)", y = NULL, title = "175g is by far the most common pack size",
+       subtitle = "Transactions per pack size, July 2018 to June 2019") +
+  theme_report() +
+  theme(panel.grid.major.x = element_blank())
+```
+
+For the brand, the first word of the product name is a good start.
+
+```{r first-word}
+transactionData[, FIRST_WORD := toupper(tstrsplit(PROD_NAME, " ")[[1]])]
+transactionData[, .N, by = FIRST_WORD][order(FIRST_WORD)]
+```
+
+Several brands appear under two spellings: RED and RRD for Red Rock Deli,
+SNBTS for Sunbites, INFZNS for Infuzions, WW for Woolworths, NCC for Natural
+Chip Co, SMITH for Smiths, DORITO for Doritos, and GRAIN and GRNWVES for
+Grain Waves. `brand_name()` in `R/helpers.R` merges them.
+
+```{r brands}
+transactionData[, BRAND := brand_name(PROD_NAME)][, FIRST_WORD := NULL]
+transactionData[, .N, by = BRAND][order(-N)]
+```
+
+That leaves 20 brands, and the results look reasonable.
+
+## Customer data
+
+Now let's look at the customers.
+
+```{r customers}
+customerData[, .N, by = LIFESTAGE][order(-N)]
+customerData[, .N, by = PREMIUM_CUSTOMER][order(-N)]
+```
+
+There are seven life stages and three price tiers, so 21 segments. Let's merge
+the customers into the transactions and check that every transaction found
+its customer.
+
+```{r merge}
+data <- merge(transactionData, customerData, all.x = TRUE)
+data[is.na(LIFESTAGE) | is.na(PREMIUM_CUSTOMER), .N]
+```
+
+Great, every transaction has a customer. While we are here, let's also check
+for exact duplicates.
+
+```{r duplicates}
+data[duplicated(data) | duplicated(data, fromLast = TRUE)]
+```
+
+There is one: the same line appears twice in one basket. It is a single
+$6 sale out of $1.8 million, so we keep it as it is.
+
+## Customer segments
+
+Now we can define some metrics for each segment: total sales, the number of
+customers, packets per customer and the average price per packet.
+
+```{r segments}
+segments <- segment_summary(data)
+knitr::kable(
+  segments[, .(
+    Segment = segment_name(LIFESTAGE, PREMIUM_CUSTOMER),
+    Sales = dollars(sales),
+    Share = pct(share),
+    Customers = comma(customers),
+    `Packets per customer` = comma(packets_per_customer, 1),
+    `Price per packet` = dollars(price_per_packet, 2)
+  )],
+  align = "lrrrrr"
+)
+```
+
+Three segments lead on sales: budget older families, mainstream young
+singles/couples and mainstream retirees. Together they bring in almost a
+quarter of all chip sales.
+
+```{r sales-by-segment, fig.height = 5.75, fig.alt = "Highlight table of chip sales by seven life stages and three price tiers. Three cells stand out: budget older families $157k (8.7% of sales), mainstream young singles/couples $148k (8.2%) and mainstream retirees $145k (8.0%), together 24.9% of $1.81m. The smallest segments are the three new-family tiers at $11k to $21k."}
+fig_sales_by_segment(segments, "July 2018 to June 2019", nrow(data), uniqueN(data$LYLTY_CARD_NBR))
+```
+
+They get there in different ways. Mainstream young singles/couples and
+mainstream retirees are the two biggest segments by number of customers,
+while older families of every tier buy the most packets per customer, about
+nine a year.
+
+```{r two-routes, fig.height = 5.25, fig.alt = "Scatter of customers against packets per customer for the 21 segments. Budget older families sit high (4,611 customers, 9.1 packets each) beside the other older- and young-family segments; mainstream young singles/couples sit far right (7,917 customers, 4.6 packets each) and mainstream retirees between (6,358 customers, 5.9 packets each). Budget and premium young singles/couples sit low, at about 4.3 packets each."}
+fig_two_routes(segments, "July 2018 to June 2019")
+```
+
+Mainstream young and midage singles/couples also pay more per packet than
+the budget and premium shoppers in the same life stages. Let's check whether
+that difference is real with a Welch t-test, first on every transaction.
+
+```{r t-test-transactions}
+priceData <- data[LIFESTAGE %in% c("YOUNG SINGLES/COUPLES", "MIDAGE SINGLES/COUPLES")]
+priceData[, price := TOT_SALES / PROD_QTY]
+t.test(priceData[PREMIUM_CUSTOMER == "Mainstream", price],
+       priceData[PREMIUM_CUSTOMER != "Mainstream", price])
+```
+
+Transactions from the same customer are not independent, so let's also test
+one average per customer (their total spend divided by their packets).
+
+```{r t-test-customers}
+perCustomer <- priceData[, .(price = sum(TOT_SALES) / sum(PROD_QTY)),
+                         by = .(LYLTY_CARD_NBR, PREMIUM_CUSTOMER)]
+t.test(perCustomer[PREMIUM_CUSTOMER == "Mainstream", price],
+       perCustomer[PREMIUM_CUSTOMER != "Mainstream", price])
+```
+
+Both tests give a t-value near 38 and a p-value far below 0.001, so the
+mainstream young and midage singles/couples really do pay more per packet:
+about 33 cents (9%) per transaction and 44 cents (12%) per customer.
+
+```{r price-per-packet, fig.height = 4.1, fig.alt = "Bar chart of average price per packet. Young singles/couples: mainstream $4.07, 11% above budget and premium at $3.66. Midage singles/couples: mainstream $3.99, 6% above budget and premium at $3.76."}
+priceTests <- rbind(price_test(data, level = "transaction"), price_test(data, level = "customer"))
+fig_price_per_packet(price_by_lifestage(data), priceTests)
+```
+
+## Deep dive into mainstream young singles/couples
+
+Mainstream young singles/couples are the second biggest segment by sales and
+the biggest by customers, so let's see what they buy compared with everyone
+else. For each brand we take its share of the packets this segment buys and
+divide it by its share of the packets everyone else buys.
+
+```{r brand-affinity}
+target <- data[LIFESTAGE == "YOUNG SINGLES/COUPLES" & PREMIUM_CUSTOMER == "Mainstream"]
+other <- data[!(LIFESTAGE == "YOUNG SINGLES/COUPLES" & PREMIUM_CUSTOMER == "Mainstream")]
+
+targetBrands <- target[, .(targetSegment = sum(PROD_QTY) / sum(target$PROD_QTY)), by = BRAND]
+otherBrands <- other[, .(other = sum(PROD_QTY) / sum(other$PROD_QTY)), by = BRAND]
+brandProportions <- merge(targetBrands, otherBrands)[, affinityToBrand := targetSegment / other]
+brandProportions[order(-affinityToBrand)]
+```
+
+Tyrrells make up a 23% bigger share of the packets mainstream young
+singles/couples buy than of everyone else's packets, Twisties 22% and Doritos
+21%, but Kettle, Tostitos and Pringles are close behind. Are these gaps real?
+`affinity()` in `R/analysis.R` puts a 95% interval around each ratio, and
+`leading_group()` keeps the brands whose ratio falls inside the top brand's
+interval.
+
+```{r leading-brands}
+brandAffinity <- affinity(data, "BRAND")
+leading_group(brandAffinity)[, .(BRAND, target_share, affinity, ci_low, ci_high)]
+```
+
+Six brands are too close to rank, from Tyrrells (+23%) to Pringles (+19%).
+Kettle, Doritos and Pringles are the big ones: together they make up 44% of
+the packets this segment buys. At the other end, Burger Rings make up a 56%
+smaller share. Let's do the same for pack size.
+
+```{r pack-affinity}
+targetPacks <- target[, .(targetSegment = sum(PROD_QTY) / sum(target$PROD_QTY)), by = PACK_SIZE]
+otherPacks <- other[, .(other = sum(PROD_QTY) / sum(other$PROD_QTY)), by = PACK_SIZE]
+packProportions <- merge(targetPacks, otherPacks)[, affinityToPack := targetSegment / other]
+packProportions[order(-affinityToPack)]
+```
+
+The three largest sizes lead: 270g has a 27% bigger share of their packets,
+380g 26% and 330g 22%. Which products come in those sizes?
+
+```{r large-packs}
+data[PACK_SIZE >= 270, .(lines = .N), by = .(PACK_SIZE, BRAND, PROD_NAME)][order(-PACK_SIZE)]
+```
+
+The 270g packs are all Twisties, so that result says more about Twisties
+than about pack size. The 330g and 380g packs come from Smiths, Doritos and
+Cheezels, so the lean towards large packs is not one brand's.
+
+```{r affinity, fig.height = 6.85, fig.alt = "Two bar charts of how much more or less mainstream young singles/couples buy than other shoppers. Brands: six highlighted, from Tyrrells +23% to Pringles +19%, then Cobs +14% down to Woolworths −51% and Burger Rings −56%. Pack sizes: the three largest highlighted, 270g +27%, 380g +26% and 330g +22%, down to 220g −56%."}
+packAffinity <- affinity(data, "PACK_SIZE")
+fig_affinity(brandAffinity, packAffinity, "The 270g pack size is sold only as Twisties.")
+```
+
+## Conclusion
+
+- Christmas Day 2018 is the only day without transactions, most likely
+  because the shops were closed, so we treat it as a closed day and leave
+  it at zero rather than imputing it. After removing salsa and the one bulk buyer we have
+  `r format(nrow(data), big.mark = ",")` transactions worth
+  `r dollars(sum(data$TOT_SALES))`.
+- Budget older families, mainstream young singles/couples and mainstream
+  retirees bring in the most chip sales. Older families buy the most packets
+  per customer; mainstream young singles/couples and retirees have the most
+  customers.
+- Mainstream young and midage singles/couples pay more per packet than budget
+  and premium shoppers in the same life stages ($4.04 against $3.71 per
+  transaction, t = 37.6).
+- Six brands, from Tyrrells to Pringles, make up a 19 to 23% bigger share of
+  what mainstream young singles/couples buy than of what everyone else buys,
+  too close to rank; Burger Rings make up a 56% smaller share. The segment
+  also leans towards the three largest pack sizes. The 270g lean says more
+  about Twisties, the only brand sold in 270g, but 330g and 380g span three
+  brands.
+
+The category manager could aim Kettle, Doritos and Pringles offers, the
+high-volume end of those six brands, at mainstream young singles/couples
+through their loyalty cards, and measure the effect in a store trial before
+rolling it out.
+
+Finally, let's check that this notebook agrees with the script's summary in
+`outputs/results_summary.json`.
+
+```{r cross-check}
+scriptSummary <- jsonlite::fromJSON("outputs/results_summary.json")
+topBrand <- brandProportions[order(-affinityToBrand)][1]
+volumeBrands <- head(leading_group(brandAffinity)[order(-target_share)], 3)
+stopifnot(
+  scriptSummary$cleaning$transactions == nrow(data),
+  scriptSummary$cleaning$customers == uniqueN(data$LYLTY_CARD_NBR),
+  scriptSummary$calendar$days_without_transactions == "2018-12-25",
+  abs(scriptSummary$segments$top_share_of_sales - sum(segments$share[1:3])) < 1e-4,
+  abs(scriptSummary$price_per_packet$per_transaction$t - priceTests$t[1]) < 0.01,
+  abs(scriptSummary$price_per_packet$per_customer$t - priceTests$t[2]) < 0.01,
+  scriptSummary$affinity$brands_leading$brand[1] == topBrand$BRAND,
+  abs(scriptSummary$affinity$brands_leading$affinity[1] - topBrand$affinityToBrand) < 1e-4,
+  identical(scriptSummary$affinity$brands_leading$brand, leading_group(brandAffinity)$BRAND),
+  identical(scriptSummary$affinity$brands_leading_by_volume$brands, volumeBrands$BRAND),
+  abs(scriptSummary$affinity$brands_leading_by_volume$share_of_target_packets -
+        sum(volumeBrands$target_share)) < 1e-4
+)
+"The notebook and the script agree."
+```

@@ -1,0 +1,235 @@
+{
+  "data": {
+    "transaction_rows": 264836,
+    "stores": 272,
+    "customers_in_file": 72637,
+    "first_day": "2018-07-01",
+    "last_day": "2019-06-30"
+  },
+  "cleaning": {
+    "salsa_rows_removed": 18094,
+    "salsa_products_removed": 9,
+    "salsa_flavoured_chip_rows_removed": 2928,
+    "bulk_cards_removed": [
+      226000
+    ],
+    "bulk_rows_removed": 2,
+    "exact_duplicate_rows_kept": 1,
+    "transactions": 246740,
+    "baskets": 245255,
+    "sales": 1805177.7,
+    "packets": 470399,
+    "customers": 71287,
+    "products": 105,
+    "brands": 20,
+    "pack_sizes": 20,
+    "smallest_pack_g": 70,
+    "largest_pack_g": 380
+  },
+  "calendar": {
+    "days_in_period": 365,
+    "days_with_transactions": 364,
+    "days_without_transactions": [
+      "2018-12-25"
+    ],
+    "mean_transactions_per_trading_day": 677.9,
+    "busiest_day": "2018-12-24",
+    "busiest_day_transactions": 865
+  },
+  "segments": {
+    "count": 21,
+    "top": [
+      {
+        "segment": "Budget older families",
+        "lifestage": "OLDER FAMILIES",
+        "premium_customer": "Budget",
+        "sales": 156863.75,
+        "share": 0.0869,
+        "customers": 4611,
+        "sales_per_customer": 34.02,
+        "packets_per_customer": 9.08,
+        "price_per_packet": 3.75,
+        "value_of_one_packet_per_customer": 17282
+      },
+      {
+        "segment": "Mainstream young singles/couples",
+        "lifestage": "YOUNG SINGLES/COUPLES",
+        "premium_customer": "Mainstream",
+        "sales": 147582.2,
+        "share": 0.0818,
+        "customers": 7917,
+        "sales_per_customer": 18.64,
+        "packets_per_customer": 4.58,
+        "price_per_packet": 4.07,
+        "value_of_one_packet_per_customer": 32254
+      },
+      {
+        "segment": "Mainstream retirees",
+        "lifestage": "RETIREES",
+        "premium_customer": "Mainstream",
+        "sales": 145168.95,
+        "share": 0.0804,
+        "customers": 6358,
+        "sales_per_customer": 22.83,
+        "packets_per_customer": 5.93,
+        "price_per_packet": 3.85,
+        "value_of_one_packet_per_customer": 24497
+      }
+    ],
+    "top_share_of_sales": 0.2491,
+    "sales_per_customer_overall": 25.32
+  },
+  "price_per_packet": {
+    "lifestages": [
+      "YOUNG SINGLES/COUPLES",
+      "MIDAGE SINGLES/COUPLES"
+    ],
+    "test": "Welch two-sample t-test, mainstream against budget and premium combined",
+    "per_transaction": {
+      "n_mainstream": 30639,
+      "n_budget_and_premium": 26728,
+      "mean_mainstream": 4.04,
+      "mean_budget_and_premium": 3.706,
+      "t": 37.62,
+      "df": 54791,
+      "p_value": "< 2.2e-16"
+    },
+    "per_customer": {
+      "n_mainstream": 11215,
+      "n_budget_and_premium": 9970,
+      "mean_mainstream": 4.11,
+      "mean_budget_and_premium": 3.673,
+      "t": 37.94,
+      "df": 19169,
+      "p_value": "< 2.2e-16"
+    }
+  },
+  "affinity": {
+    "target": "Mainstream young singles/couples",
+    "measure": "target share of packets divided by every other customer's share",
+    "interval": "95%, from packet counts on the log scale, ignoring repeat purchases",
+    "leading": "inside the top row's 95% interval, so too close to rank",
+    "brands_leading": [
+      {
+        "brand": "Tyrrells",
+        "share_of_target_packets": 0.0316,
+        "affinity": 1.2281,
+        "difference": 0.2281,
+        "ci_low": 1.1567,
+        "ci_high": 1.3039
+      },
+      {
+        "brand": "Twisties",
+        "share_of_target_packets": 0.0462,
+        "affinity": 1.2193,
+        "difference": 0.2193,
+        "ci_low": 1.1608,
+        "ci_high": 1.2807
+      },
+      {
+        "brand": "Doritos",
+        "share_of_target_packets": 0.1228,
+        "affinity": 1.2146,
+        "difference": 0.2146,
+        "ci_low": 1.1799,
+        "ci_high": 1.2502
+      },
+      {
+        "brand": "Kettle",
+        "share_of_target_packets": 0.198,
+        "affinity": 1.1959,
+        "difference": 0.1959,
+        "ci_low": 1.1701,
+        "ci_high": 1.2222
+      },
+      {
+        "brand": "Tostitos",
+        "share_of_target_packets": 0.0454,
+        "affinity": 1.1957,
+        "difference": 0.1957,
+        "ci_low": 1.1379,
+        "ci_high": 1.2564
+      },
+      {
+        "brand": "Pringles",
+        "share_of_target_packets": 0.1194,
+        "affinity": 1.1867,
+        "difference": 0.1867,
+        "ci_low": 1.1524,
+        "ci_high": 1.222
+      }
+    ],
+    "brands_leading_by_volume": {
+      "brands": [
+        "Kettle",
+        "Doritos",
+        "Pringles"
+      ],
+      "share_of_target_packets": 0.4402
+    },
+    "brands_least": [
+      {
+        "brand": "Burger Rings",
+        "share_of_target_packets": 0.0029,
+        "affinity": 0.4436,
+        "difference": -0.5564,
+        "ci_low": 0.3655,
+        "ci_high": 0.5383
+      },
+      {
+        "brand": "Woolworths",
+        "share_of_target_packets": 0.0241,
+        "affinity": 0.4876,
+        "difference": -0.5124,
+        "ci_low": 0.4561,
+        "ci_high": 0.5213
+      },
+      {
+        "brand": "Sunbites",
+        "share_of_target_packets": 0.0063,
+        "affinity": 0.5047,
+        "difference": -0.4953,
+        "ci_low": 0.4425,
+        "ci_high": 0.5756
+      }
+    ],
+    "pack_sizes_leading": [
+      {
+        "pack_size": 270,
+        "share_of_target_packets": 0.0318,
+        "affinity": 1.2683,
+        "difference": 0.2683,
+        "ci_low": 1.1947,
+        "ci_high": 1.3464,
+        "brands": [
+          "Twisties"
+        ]
+      },
+      {
+        "pack_size": 380,
+        "share_of_target_packets": 0.0322,
+        "affinity": 1.257,
+        "difference": 0.257,
+        "ci_low": 1.1845,
+        "ci_high": 1.334,
+        "brands": [
+          "Doritos",
+          "Smiths"
+        ]
+      },
+      {
+        "pack_size": 330,
+        "share_of_target_packets": 0.0613,
+        "affinity": 1.2217,
+        "difference": 0.2217,
+        "ci_low": 1.1711,
+        "ci_high": 1.2745,
+        "brands": [
+          "Cheezels",
+          "Doritos",
+          "Smiths"
+        ]
+      }
+    ]
+  }
+}
