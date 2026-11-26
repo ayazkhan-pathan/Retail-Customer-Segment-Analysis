@@ -164,7 +164,8 @@ results_summary <- function(res, top_n = 3) {
 tidy_table <- function(dt, digits = 6) {
   out <- data.table::copy(dt)
   data.table::setnames(out, tolower(names(out)))
-  num <- names(out)[vapply(out, is.double, logical(1))]
+  # plain numbers only: dates and times are doubles too, and older R cannot round them
+  num <- names(out)[vapply(out, function(x) is.double(x) && !is.object(x), logical(1))]
   for (col in num) data.table::set(out, j = col, value = signif(round(out[[col]], digits), 10))
   out[]
 }
